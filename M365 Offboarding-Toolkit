@@ -1,0 +1,47 @@
+
+Narinder Singh
+1:16 PM (2 minutes ago)
+to me
+
+# M365 Offboarding Toolkit - By Harpreet Dhillon
+# Securely offboards a user when they leave the company
+
+Connect-MgGraph -Scopes "User.ReadWrite.All", "Group.ReadWrite.All", "User.RevokeSessions.All"
+
+# Ask for user to offboard
+$UPN = Read-Host "Enter UPN (email) of user leaving"
+$ManagerUPN = Read-Host "Enter Manager UPN (email) for mailbox access"
+
+Write-Host "Starting offboarding for $UPN..." -ForegroundColor Yellow
+
+# 1. Get User
+$User = Get-MgUser -UserId $UPN
+Write-Host "Found user: $($User.DisplayName)" -ForegroundColor Green
+
+# 2. Block Sign-In - Stop them logging in
+Update-MgUser -UserId $User.Id -AccountEnabled:$false
+Write-Host "1. Sign-in BLOCKED" -ForegroundColor Red
+
+# 3. Revoke Sessions - Kick them out of all devices/apps
+Revoke-MgUserSignInSession -UserId $User.Id
+Write-Host "2. All sessions REVOKED" -ForegroundColor Red
+
+# 4. Remove from all Groups
+$Groups = Get-MgUserMemberOf -UserId $User.Id -All
+foreach ($Group in $Groups) {
+Remove-MgGroupMemberByRef -GroupId $Group.Id -DirectoryObjectId $User.Id -ErrorAction SilentlyContinue
+}
+Write-Host "3. Removed from $($Groups.Count) groups" -ForegroundColor Green
+
+# 5. Remove all Licenses - Save money
+$Licenses = (Get-MgUser -UserId $User.Id -Property AssignedLicenses).AssignedLicenses
+$SkuIds = $Licenses.SkuId
+if ($SkuIds) {
+Set-MgUserLicense -UserId $User.Id -AddLicenses @() -RemoveLicenses $SkuIds
+Write-Host "4. Licenses REMOVED" -ForegroundColor Green
+}
+
+Write-Host ""
+Write-Host "OFFBOARDING COMPLETE for $UPN" -ForegroundColor Cyan
+Write-Host "Next manual step: Convert mailbox to Shared in Exchange Admin Center and give manager access: $ManagerUPN" -ForegroundColor Yellow
+Write-Host "Done by Harpreet Dhillon"
